@@ -65,7 +65,7 @@
 				</article>
 
 				<article class="relative flex flex-col items-center justify-center rounded-[24px] bg-[#dfdfdf] p-4 text-center">
-					<div class="absolute -right-2 -top-2 h-7 w-7 rounded-full bg-[#a8ecab]" />
+					<div class="absolute right-2 top-2 h-7 w-7 rounded-full bg-[#a8ecab]" />
 					<div class="flex flex-col items-center">
 						<p class="max-w-[120px] text-[16px] font-medium leading-[1.02] text-black">
 							Новая подписка!

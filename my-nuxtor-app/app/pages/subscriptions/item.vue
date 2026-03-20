@@ -50,11 +50,11 @@
 						v-if="!subscription.categories.length && !subscription.tags.length"
 						class="rounded-full bg-[#d7d7d7] px-4 py-2 text-[11px] text-black/70"
 					>
-						Без категории и тегов
+						Без категорий и тегов
 					</span>
 				</div>
 
-				<CollapsibleSectionCard class="mt-6" title="Редактирование">
+				<CollapsibleSectionCard class="mt-6" :title="editSectionTitle">
 					<div class="space-y-3">
 						<label class="block">
 							<span class="text-[11px] text-black/65">Цена</span>
@@ -117,6 +117,57 @@
 							</div>
 						</div>
 
+						<div>
+							<span class="text-[11px] text-black/65">Категории</span>
+							<div class="mt-2 flex flex-wrap gap-2">
+								<span
+									v-for="(category, index) in editCategories"
+									:key="`editable-category-${category}-${index}`"
+									class="inline-flex items-center gap-1 rounded-full bg-[#6876e6] px-3 py-1 text-[11px] text-white"
+								>
+									{{ category }}
+									<button
+										type="button"
+										class="grid h-4 w-4 place-items-center rounded-full text-[10px] hover:bg-white/20"
+										@click="removeEditCategory(index)"
+									>
+										×
+									</button>
+								</span>
+								<span v-if="!editCategories.length" class="text-[11px] text-black/55">
+									Категорий пока нет
+								</span>
+							</div>
+
+							<div class="mt-2 flex items-center gap-2">
+								<select
+									v-model="editCategorySelectId"
+									class="h-9 min-w-0 flex-1 rounded-full border border-black/10 bg-white px-3 text-[12px] text-black focus:outline-none"
+									:disabled="isLoadingCategoryOptions || !selectableCategories.length"
+								>
+									<option value="">
+										{{ isLoadingCategoryOptions ? "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0439..." : "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044E" }}
+									</option>
+									<option
+										v-for="option in selectableCategories"
+										:key="`category-option-${option.id}`"
+										:value="option.id"
+									>
+										{{ option.name }}
+									</option>
+								</select>
+								<button
+									type="button"
+									class="btn-anim rounded-full bg-[#6876e6] px-3 py-2 text-[11px] text-white"
+									:disabled="!editCategorySelectId"
+									:class="!editCategorySelectId ? 'cursor-not-allowed opacity-70' : ''"
+									@click="addEditCategory"
+								>
+									{{ "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C" }}
+								</button>
+							</div>
+						</div>
+
 						<button
 							type="button"
 							:disabled="isSavingDetails || isUpdating || isDeleting"
@@ -155,7 +206,7 @@
 						class="rounded-[18px] bg-[#e0b9b9] px-3 py-3"
 					>
 						<p class="text-[12px] leading-tight text-black/85">
-							Удалить подписку «{{ subscription.name }}»?
+							Удалить подписку "{{ subscription.name }}"?
 						</p>
 						<div class="mt-2 grid grid-cols-2 gap-2">
 							<button
@@ -182,10 +233,6 @@
 				<p v-if="actionSuccess" class="mt-4 text-[13px] text-[#2b7f3b]">
 					{{ actionSuccess }}
 				</p>
-
-				<section class="mt-10 grid min-h-[430px] place-items-center bg-[#d7d7d7] px-4 text-center text-[24px] text-black/75">
-					виджет чат бота бориса
-				</section>
 			</template>
 		</div>
 
@@ -196,7 +243,9 @@
 <script setup lang="ts">
 	interface StrapiItem {
 		id?: number | string
+		documentId?: string
 		name?: string
+		color?: string
 	}
 
 	interface StrapiSubscription {
@@ -223,11 +272,17 @@
 		tags: string[]
 	}
 
+	interface CategoryOption {
+		id: string
+		name: string
+	}
+
 	const TRAILING_SLASH_RE = /\/$/;
 	const SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 	const TAG_PREFIX_RE = /^#+/;
 	const MULTI_SPACE_RE = /\s+/g;
 	const DEFAULT_TAG_COLOR = "#6876e6";
+	const editSectionTitle = "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435";
 	const route = useRoute();
 	const runtimeConfig = useRuntimeConfig();
 	const apiBase = computed(() => `${runtimeConfig.public.strapiUrl}`.replace(TRAILING_SLASH_RE, ""));
@@ -241,6 +296,10 @@
 	const actionSuccess = ref("");
 	const editPriceInput = ref("");
 	const editLinkInput = ref("");
+	const editCategorySelectId = ref("");
+	const editCategories = ref<string[]>([]);
+	const availableCategories = ref<CategoryOption[]>([]);
+	const isLoadingCategoryOptions = ref(false);
 	const editTagInput = ref("");
 	const editTags = ref<string[]>([]);
 	const detailQuery = {
@@ -281,6 +340,8 @@
 			if (!value) {
 				editPriceInput.value = "";
 				editLinkInput.value = "";
+				editCategorySelectId.value = "";
+				editCategories.value = [];
 				editTagInput.value = "";
 				editTags.value = [];
 				return;
@@ -288,6 +349,8 @@
 
 			editPriceInput.value = Number.isFinite(value.price) ? String(value.price) : "0";
 			editLinkInput.value = value.link || "";
+			editCategorySelectId.value = "";
+			editCategories.value = [...value.categories];
 			editTagInput.value = "";
 			editTags.value = [...value.tags];
 		},
@@ -305,11 +368,28 @@
 		}
 
 		const state = subscription.value.active ? "активна" : "неактивна";
-		return `подключена с ${formatDisplayDate(subscription.value.date)}, ${state}`;
+		return `Подключена с ${formatDisplayDate(subscription.value.date)}, ${state}`;
 	});
 
 	const toggleActiveText = computed(() => {
 		return subscription.value?.active ? "Отменить" : "Активировать";
+	});
+
+	const selectableCategories = computed(() => {
+		if (!availableCategories.value.length) {
+			return [] as CategoryOption[];
+		}
+
+		const selectedNames = new Set(
+			editCategories.value.map((category) => normalizeCategoryName(category).toLowerCase())
+		);
+		return availableCategories.value.filter((category) => {
+			return !selectedNames.has(normalizeCategoryName(category.name).toLowerCase());
+		});
+	});
+
+	onMounted(() => {
+		void loadCategoryOptions();
 	});
 
 	async function toggleActive(): Promise<void> {
@@ -354,6 +434,73 @@
 		}
 	}
 
+	function addEditCategory(): void {
+		const selectedId = editCategorySelectId.value.trim();
+		if (!selectedId) {
+			return;
+		}
+
+		const selectedCategory = availableCategories.value.find((category) => category.id === selectedId);
+		if (!selectedCategory) {
+			editCategorySelectId.value = "";
+			return;
+		}
+
+		const normalized = normalizeCategoryName(selectedCategory.name);
+		const exists = editCategories.value.some((category) => category.toLowerCase() === normalized.toLowerCase());
+		if (exists) {
+			editCategorySelectId.value = "";
+			return;
+		}
+		editCategories.value.push(normalized);
+		editCategorySelectId.value = "";
+	}
+
+	function removeEditCategory(index: number): void {
+		if (index < 0 || index >= editCategories.value.length) {
+			return;
+		}
+		editCategories.value.splice(index, 1);
+	}
+
+	async function loadCategoryOptions(): Promise<void> {
+		if (isLoadingCategoryOptions.value) {
+			return;
+		}
+
+		isLoadingCategoryOptions.value = true;
+		try {
+			const response = await $fetch<unknown>(`${apiBase.value}/categories`, {
+				query: {
+					"fields[0]": "name",
+					"fields[1]": "documentId",
+					"pagination[page]": "1",
+					"pagination[pageSize]": "200",
+					"sort[0]": "name:asc"
+				}
+			});
+
+			availableCategories.value = extractRelationList(response)
+				.map((item) => {
+					const category = unwrapEntity(item) as StrapiItem;
+					const id = normalizeEntityId(category.documentId) || normalizeEntityId(category.id);
+					const name = normalizeCategoryName(category.name || "");
+					if (!id || !name) {
+						return null;
+					}
+					return {
+						id,
+						name
+					};
+				})
+				.filter((item): item is CategoryOption => Boolean(item));
+		} catch {
+			availableCategories.value = [];
+		} finally {
+			isLoadingCategoryOptions.value = false;
+		}
+	}
+
 	function addEditTag(): void {
 		const normalized = normalizeTagName(editTagInput.value);
 		if (!normalized) {
@@ -393,7 +540,10 @@
 
 		isSavingDetails.value = true;
 		try {
-			const tagIds = await ensureTagIds(editTags.value);
+			const [categoryIds, tagIds] = await Promise.all([
+				ensureCategoryIds(editCategories.value),
+				ensureTagIds(editTags.value)
+			]);
 			const normalizedLink = editLinkInput.value.trim();
 			await $fetch(`${apiBase.value}/subscriptions/${subscription.value.routeKey}`, {
 				method: "PUT",
@@ -401,6 +551,7 @@
 					data: {
 						price,
 						link: normalizedLink || null,
+						categories: categoryIds.map((item) => toRelationId(item)),
 						tags: tagIds.map((item) => toRelationId(item))
 					}
 				}
@@ -410,9 +561,10 @@
 				...subscription.value,
 				price,
 				link: normalizedLink,
+				categories: [...editCategories.value],
 				tags: [...editTags.value]
 			};
-			actionSuccess.value = "Изменения сохранены";
+			actionSuccess.value = "\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B";
 		} catch (requestError: unknown) {
 			actionError.value = extractErrorMessage(requestError) || "Не удалось сохранить изменения";
 		} finally {
@@ -586,6 +738,55 @@
 		return value;
 	}
 
+	async function ensureCategoryIds(categoryNames: string[]): Promise<string[]> {
+		const ids: string[] = [];
+		const missing: string[] = [];
+
+		if (!availableCategories.value.length) {
+			await loadCategoryOptions();
+		}
+
+		for (const categoryName of categoryNames) {
+			const normalizedCategory = normalizeCategoryName(categoryName);
+			if (!normalizedCategory) {
+				continue;
+			}
+
+			const cachedId = availableCategories.value.find((category) => {
+				return normalizeCategoryName(category.name).toLowerCase() === normalizedCategory.toLowerCase();
+			})?.id;
+			if (cachedId) {
+				ids.push(cachedId);
+				continue;
+			}
+
+			const existingId = await findCategoryIdByName(normalizedCategory);
+			if (existingId) {
+				ids.push(existingId);
+				continue;
+			}
+
+			missing.push(normalizedCategory);
+		}
+
+		if (missing.length) {
+			throw new Error(`Категории не найдены: ${missing.join(", ")}`);
+		}
+
+		return [...new Set(ids)];
+	}
+
+	async function findCategoryIdByName(categoryName: string): Promise<string | null> {
+		const response = await $fetch<unknown>(`${apiBase.value}/categories`, {
+			query: {
+				"filters[name][$eqi]": categoryName,
+				"pagination[page]": "1",
+				"pagination[pageSize]": "1"
+			}
+		});
+		return extractFirstEntityId(response);
+	}
+
 	async function ensureTagIds(tagNames: string[]): Promise<string[]> {
 		const ids: string[] = [];
 		for (const tagName of tagNames) {
@@ -681,6 +882,13 @@
 		return Math.round(numeric * 100) / 100;
 	}
 
+	function normalizeCategoryName(rawCategory: string): string {
+		return rawCategory
+			.trim()
+			.replace(MULTI_SPACE_RE, " ")
+			.trim();
+	}
+
 	function normalizeTagName(rawTag: string): string {
 		return rawTag
 			.trim()
@@ -699,7 +907,7 @@
 
 	function formatDisplayDate(dateValue: string): string {
 		if (!dateValue) {
-			return "дата не указана";
+			return "Дата не указана";
 		}
 
 		const date = new Date(dateValue);

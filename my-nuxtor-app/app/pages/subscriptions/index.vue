@@ -79,29 +79,29 @@
 							<p class="text-[10px] uppercase tracking-[0.14em] text-black/55">
 								По категориям
 							</p>
-							<div v-if="categorySpendSegments.length" class="mt-1.5">
-								<div class="flex h-3 overflow-hidden rounded-full bg-[#cfd3f8]">
+							<div v-if="categorySpendSegments.length" class="mt-1.5 space-y-2">
+								<div class="flex h-2.5 overflow-hidden rounded-full bg-white/45">
 									<div
 										v-for="(segment, index) in categorySpendSegments"
 										:key="`segment-${segment.label}-${index}`"
 										class="h-full min-w-[2px]"
 										:style="{
-											backgroundColor: categorySegmentColor(index),
+											backgroundColor: segment.color,
 											flexBasis: '0%',
 											flexGrow: segment.value
 										}"
 										:title="`${segment.label}: ${formatRub(segment.value)}`"
 									/>
 								</div>
-								<div class="mt-2 flex flex-wrap gap-1.5">
+								<div class="flex flex-wrap gap-1">
 									<span
 										v-for="(segment, index) in categorySpendSegments"
 										:key="`legend-${segment.label}-${index}`"
-										class="inline-flex items-center gap-1 rounded-full bg-[#e7e7e7] px-2.5 py-1 text-[9px] text-black/80"
+										class="inline-flex items-center gap-1 rounded-full bg-white/40 px-2 py-0.5 text-[9px] text-black/75"
 									>
 										<span
-											class="h-2 w-2 rounded-full"
-											:style="{ backgroundColor: categorySegmentColor(index) }"
+											class="h-1.5 w-1.5 rounded-full"
+											:style="{ backgroundColor: segment.color }"
 										/>
 										{{ segment.label }}
 									</span>
@@ -155,10 +155,11 @@
 							<div class="mt-3 flex flex-wrap gap-1.5">
 								<span
 									v-for="(category, categoryIndex) in item.categories"
-									:key="`category-${item.id}-${category}-${categoryIndex}`"
-									class="rounded-full bg-[#6876e6] px-2.5 py-1 text-[9px] text-white"
+									:key="`category-${item.id}-${category.label}-${categoryIndex}`"
+									class="rounded-full px-2.5 py-1 text-[9px]"
+									:style="categoryChipStyle(resolveCategoryColor(category.label, category.color))"
 								>
-									{{ category }}
+									{{ category.label }}
 								</span>
 								<span
 									v-for="(tag, tagIndex) in item.tags"
@@ -192,6 +193,7 @@
 	interface StrapiItem {
 		id?: number | string
 		name?: string
+		color?: string
 	}
 
 	interface StrapiSubscription {
@@ -232,7 +234,7 @@
 			rating: number
 			active: boolean
 			date: string
-			categories: string[]
+			categories: CategoryChip[]
 			tags: string[]
 		}>
 	}
@@ -240,12 +242,26 @@
 	interface CategorySpendSegment {
 		label: string
 		value: number
+		color: string
+	}
+
+	interface CategoryChip {
+		label: string
+		color: string
+	}
+
+	interface CategoryPaletteEntry {
+		name: string
+		color: string
 	}
 
 	const TRAILING_SLASH_RE = /\/$/;
 	const ADD_PROMPT_SESSION_KEY = "subscriptions-add-prompt-hidden";
-	const CATEGORY_PRIMARY_COLOR = "#ef3c2f";
+	const CATEGORY_PRIMARY_COLOR = "#6876e6";
 	const CATEGORY_SECONDARY_COLOR = "#6876e6";
+	const UNCATEGORIZED_LABEL = "\u0411\u0435\u0437 \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0439";
+	const HEX_COLOR_RE = /^#[\da-f]{3}(?:[\da-f]{3})?$/i;
+	const BARE_HEX_COLOR_RE = /^[\da-f]{3}(?:[\da-f]{3})?$/i;
 	const query = ref("");
 	const showAddPrompt = ref(true);
 	const runtimeConfig = useRuntimeConfig();
@@ -258,6 +274,49 @@
 		currentClientEmail.value = currentClientEmail.value || localStorage.getItem("current-client-email");
 		showAddPrompt.value = sessionStorage.getItem(ADD_PROMPT_SESSION_KEY) !== "1";
 	}
+
+	const { data: categoryPaletteData } = await useAsyncData<CategoryPaletteEntry[]>("subscriptions-category-palette", async () => {
+		try {
+			const response = await $fetch<unknown>(`${apiBase.value}/categories`, {
+				query: {
+					"fields[0]": "name",
+					"fields[1]": "color",
+					"pagination[page]": "1",
+					"pagination[pageSize]": "200",
+					"sort[0]": "name:asc"
+				}
+			});
+			return extractRelationList(response)
+				.map((item) => {
+					const relation = unwrapEntity(item) as StrapiItem;
+					const name = normalizeText(relation.name);
+					if (!name) {
+						return null;
+					}
+					return {
+						name,
+						color: normalizeCategoryColor(relation.color)
+					};
+				})
+				.filter((entry): entry is CategoryPaletteEntry => Boolean(entry));
+		} catch {
+			return [];
+		}
+	}, {
+		default: () => []
+	});
+
+	const categoryPaletteMap = computed(() => {
+		const map = new Map<string, string>();
+		for (const entry of categoryPaletteData.value) {
+			const key = normalizeText(entry.name).toLowerCase();
+			if (!key || map.has(key)) {
+				continue;
+			}
+			map.set(key, normalizeCategoryColor(entry.color));
+		}
+		return map;
+	});
 
 	const { data, pending, error } = await useAsyncData("subscriptions-client", async () => {
 		const baseQuery = {
@@ -317,7 +376,7 @@
 			if (item.name.toLowerCase().includes(search)) {
 				return true;
 			}
-			const inCategories = item.categories.some((category) => category.toLowerCase().includes(search));
+			const inCategories = item.categories.some((category) => category.label.toLowerCase().includes(search));
 			const inTags = item.tags.some((tag) => tag.toLowerCase().includes(search));
 			return !search || inCategories || inTags;
 		});
@@ -338,7 +397,7 @@
 	});
 
 	const categorySpendSegments = computed<CategorySpendSegment[]>(() => {
-		const sums = new Map<string, number>();
+		const sums = new Map<string, CategorySpendSegment>();
 		for (const subscription of subscriptions.value) {
 			const price = Number.isFinite(subscription.price) ? subscription.price : 0;
 			if (price <= 0) {
@@ -347,18 +406,25 @@
 
 			const categories = subscription.categories.length
 				? subscription.categories
-				: ["Без категорий"];
+				: [buildUncategorizedCategoryChip()];
 			const share = price / categories.length;
 			for (const category of categories) {
-				const label = category.trim() || "Без категорий";
-				sums.set(label, (sums.get(label) || 0) + share);
+				const label = category.label.trim() || UNCATEGORIZED_LABEL;
+				const color = resolveCategoryColor(label, category.color);
+				const current = sums.get(label);
+				if (current) {
+					current.value += share;
+				} else {
+					sums.set(label, {
+						label,
+						value: share,
+						color
+					});
+				}
 			}
 		}
 
-		return Array.from(sums.entries(), ([label, value]) => ({
-			label,
-			value
-		}))
+		return [...sums.values()]
 			.toSorted((left, right) => right.value - left.value)
 			.slice(0, 8);
 	});
@@ -501,10 +567,7 @@
 		const list = extractRelationList(input);
 		return list.map((entry) => {
 			const sub = unwrapEntity(entry) as StrapiSubscription;
-			const categories = extractRelationList(sub.categories).map((item) => {
-				const relation = unwrapEntity(item) as StrapiItem;
-				return relation.name?.trim() || "Категория";
-			});
+			const categories = collectCategoryChips(sub.categories);
 			const tags = extractRelationList(sub.tags).map((item) => {
 				const relation = unwrapEntity(item) as StrapiItem;
 				return relation.name?.trim() || "Тег";
@@ -518,10 +581,102 @@
 				rating: 50,
 				active: Boolean(sub.active),
 				date: sub.date || "",
-				categories: categories.length ? categories : ["Без категорий"],
+				categories: categories.length ? categories : [buildUncategorizedCategoryChip()],
 				tags: tags.length ? tags : ["без-тегов"]
 			};
 		});
+	}
+
+	function collectCategoryChips(input: unknown): CategoryChip[] {
+		return extractRelationList(input)
+			.map((item) => {
+				const relation = unwrapEntity(item) as StrapiItem;
+				const parsed = parseSerializedCategory(relation.name);
+				const label = normalizeText(parsed?.label || relation.name);
+				if (!label) {
+					return null;
+				}
+				return {
+					label,
+					color: normalizeCategoryColor(relation.color || parsed?.color)
+				};
+			})
+			.filter((entry): entry is CategoryChip => Boolean(entry));
+	}
+
+	function buildUncategorizedCategoryChip(): CategoryChip {
+		return {
+			label: UNCATEGORIZED_LABEL,
+			color: CATEGORY_PRIMARY_COLOR
+		};
+	}
+
+	function parseSerializedCategory(value: unknown): { label: string, color: string } | null {
+		const normalized = normalizeText(value);
+		if (!normalized || !normalized.startsWith("{") || !normalized.endsWith("}")) {
+			return null;
+		}
+		try {
+			const parsed = JSON.parse(normalized) as Record<string, unknown>;
+			const label = normalizeText(parsed.label);
+			if (!label) {
+				return null;
+			}
+			return {
+				label,
+				color: normalizeCategoryColor(parsed.color)
+			};
+		} catch {
+			return null;
+		}
+	}
+
+	function normalizeCategoryColor(value: unknown): string {
+		const normalized = normalizeText(value);
+		if (!normalized) {
+			return CATEGORY_SECONDARY_COLOR;
+		}
+		if (HEX_COLOR_RE.test(normalized)) {
+			return normalized;
+		}
+		if (BARE_HEX_COLOR_RE.test(normalized)) {
+			return `#${normalized}`;
+		}
+		return CATEGORY_SECONDARY_COLOR;
+	}
+
+	function resolveCategoryColor(label: string, fallbackColor: string): string {
+		const normalizedLabel = normalizeText(label).toLowerCase();
+		const mappedColor = normalizedLabel ? categoryPaletteMap.value.get(normalizedLabel) : undefined;
+		return normalizeCategoryColor(mappedColor || fallbackColor);
+	}
+
+	function categoryChipStyle(color: string): Record<string, string> {
+		const background = normalizeCategoryColor(color);
+		return {
+			backgroundColor: background,
+			color: isLightColor(background) ? "#000000" : "#ffffff"
+		};
+	}
+
+	function isLightColor(hexColor: string): boolean {
+		const hex = hexColor.replace("#", "");
+		const normalized = hex.length === 3
+			? hex.split("").map((char) => `${char}${char}`).join("")
+			: hex;
+		if (normalized.length !== 6) {
+			return false;
+		}
+
+		const red = Number.parseInt(normalized.slice(0, 2), 16);
+		const green = Number.parseInt(normalized.slice(2, 4), 16);
+		const blue = Number.parseInt(normalized.slice(4, 6), 16);
+		if ([red, green, blue].some((value) => Number.isNaN(value))) {
+			return false;
+		}
+
+		const luminance = (0.299 * red) + (0.587 * green) + (0.114 * blue);
+		return luminance >= 160;
 	}
 
 	function extractRelationList(input: unknown): unknown[] {
@@ -560,6 +715,13 @@
 		return value;
 	}
 
+	function normalizeText(value: unknown): string {
+		if (value === null || value === undefined) {
+			return "";
+		}
+		return String(value).trim();
+	}
+
 	function isAlreadyPaidThisMonth(dateValue: string): boolean {
 		if (!dateValue) {
 			return false;
@@ -590,10 +752,6 @@
 		const rating = Number(value);
 		const normalized = Number.isFinite(rating) ? Math.max(0, Math.min(100, Math.round(rating))) : 50;
 		return `${normalized}/100`;
-	}
-
-	function categorySegmentColor(index: number): string {
-		return index === 0 ? CATEGORY_PRIMARY_COLOR : CATEGORY_SECONDARY_COLOR;
 	}
 
 	function hideAddPromptForSession(): void {

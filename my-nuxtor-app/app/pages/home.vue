@@ -6,25 +6,17 @@
 		>
 			<section class="pt-2">
 				<h1 class="text-[52px] leading-[0.94] tracking-[-0.03em] font-light text-black">
-					{{ emptyStateTitleTop }},
+					Кажется,
 					<br>
-					{{ emptyStateTitleUserPrefix }} {{ safeUserName }} {{ emptyStateTitleUserSuffix }}
+					у {{ safeUserName }} нет
 					<br>
-					{{ emptyStateTitleBottom }} :(
+					подписок :(
 				</h1>
-
-				<p class="mt-7 max-w-[350px] text-[54px] leading-[0.93] tracking-[-0.03em] font-light text-black">
-					{{ emptyStateHintTop }}
+				<p class="mt-8 text-[20px] leading-[1.05] tracking-[-0.02em] font-light text-black/95">
+					Но мы нашли возможные
 					<br>
-					{{ emptyStateHintBottom }}
+					подписки, давай глянем!
 				</p>
-
-				<NuxtLink
-					to="/onboarding/import-mail"
-					class="btn-anim mt-8 flex h-16 w-full items-center justify-center rounded-full bg-[#6876e6] text-[28px] font-light text-white"
-				>
-					Попробовать снова
-				</NuxtLink>
 			</section>
 		</div>
 
@@ -38,7 +30,7 @@
 						:month-label="currentMonthLabel"
 						:month-spend="monthSpend"
 						:remaining-spend="remainingSpend"
-						:category-spend="categorySpendData"
+						:category-spend="categorySpendRows"
 					/>
 
 					<section class="mt-4 space-y-3.5">
@@ -46,19 +38,19 @@
 							v-if="pending"
 							class="rounded-[24px] bg-[#dfdfdf] px-4 py-5 text-[15px] text-black"
 						>
-							Р—Р°РіСЂСѓР¶Р°СЋ РїРѕРґРїРёСЃРєРё...
+							Загружаю подписки...
 						</p>
 						<p
 							v-else-if="fetchError"
 							class="rounded-[24px] bg-[#dfdfdf] px-4 py-5 text-[15px] text-[#a53d3d]"
 						>
-							РћС€РёР±РєР° Р·Р°РіСЂСѓР·РєРё РїРѕРґРїРёСЃРѕРє: {{ errorText }}
+							Ошибка загрузки подписок: {{ errorText }}
 						</p>
 						<p
 							v-else-if="!subscriptions.length"
 							class="rounded-[24px] bg-[#dfdfdf] px-4 py-5 text-[15px] text-black"
 						>
-							РџРѕРґРїРёСЃРѕРє РїРѕРєР° РЅРµС‚
+							Подписок пока нет
 						</p>
 
 						<ServiceSubscriptionCard
@@ -79,11 +71,7 @@
 						:slides="ratingSlides"
 						@rated="onSubscriptionRated"
 					/>
-					<BottomActions
-						:show-prompt="showRecommendationPrompt"
-						:subscription-name="dislikedSubscriptionName"
-						@dismissed="onBottomActionsDismissed"
-					/>
+					<BottomActions />
 				</div>
 			</div>
 		</div>
@@ -99,17 +87,12 @@
 
 	interface CategoryChip {
 		label: string
-		color: string
+		color?: string
 	}
 
-	interface CategorySpendItem {
+	interface CategorySpendRow {
 		label: string
 		value: number
-		color: string
-	}
-
-	interface RatingChip {
-		label: string
 		color: string
 	}
 
@@ -126,7 +109,7 @@
 		id: string
 		titleTop: string
 		titleBottom: string
-		chips: RatingChip[]
+		chips: string[]
 	}
 
 	interface StrapiItem {
@@ -182,12 +165,12 @@
 
 	const TRAILING_SLASH_RE = /\/$/;
 	const COMPACT_WHITESPACE_RE = /\s+/g;
+	const CATEGORY_PRIMARY_COLOR = "#6876e6";
+	const CATEGORY_SECONDARY_COLOR = "#6876e6";
+	const UNCATEGORIZED_LABEL = "Без категорий";
+	const DEFAULT_TAG_LABEL = "без-тегов";
 	const HEX_COLOR_RE = /^#[\da-f]{3}(?:[\da-f]{3})?$/i;
 	const BARE_HEX_COLOR_RE = /^[\da-f]{3}(?:[\da-f]{3})?$/i;
-	const DEFAULT_CATEGORY_CHIP_COLOR = "#6876e6";
-	const FALLBACK_SUBSCRIPTION_NAME = "\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435";
-	const MOJIBAKE_MARKER_RE = /[РС]/g;
-	const LOW_RATING_THRESHOLD = 25;
 	const runtimeConfig = useRuntimeConfig();
 	const apiBase = computed(() => `${runtimeConfig.public.strapiUrl}`.replace(TRAILING_SLASH_RE, ""));
 	const NUMERIC_ID_RE = /^\d+$/;
@@ -249,40 +232,37 @@
 	});
 
 	const fetchError = computed(() => Boolean(error.value));
-	const errorText = computed(() => error.value?.message || "РќРµРёР·РІРµСЃС‚РЅР°СЏ РѕС€РёР±РєР°");
+	const errorText = computed(() => error.value?.message || "Неизвестная ошибка");
 
-	const clientName = computed(() => data.value?.name || "Р‘РµР· РёРјРµРЅРё");
+	const clientName = computed(() => data.value?.name || "Без имени");
 
 	const rawSubscriptions = computed(() => data.value?.subscriptions || []);
 	const showHomeEmptyState = computed(() => !pending.value && !fetchError.value && rawSubscriptions.value.length === 0);
-	const dislikedSubscriptionName = ref(FALLBACK_SUBSCRIPTION_NAME);
-	const showRecommendationPrompt = ref(false);
-	const emptyStateTitleTop = "\u041A\u0430\u0436\u0435\u0442\u0441\u044F";
-	const emptyStateTitleUserPrefix = "\u0443";
-	const emptyStateTitleUserSuffix = "\u043D\u0435\u0442";
-	const emptyStateTitleBottom = "\u043F\u043E\u0434\u043F\u0438\u0441\u043E\u043A";
-	const emptyStateHintTop = "\u041D\u043E \u043C\u044B \u043D\u0430\u0448\u043B\u0438 \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u044B\u0435";
-	const emptyStateHintBottom = "\u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438, \u0434\u0430\u0432\u0430\u0439 \u0433\u043B\u044F\u043D\u0435\u043C!";
-	const statusLabelActive = "\u0410\u043A\u0442\u0438\u0432\u043D\u0430";
-	const statusLabelInactive = "\u041D\u0435\u0430\u043A\u0442\u0438\u0432\u043D\u0430";
 
 	const subscriptions = computed<ServiceSubscription[]>(() => {
-		return rawSubscriptions.value.map((item) => ({
-			title: item.name || "Р‘РµР· РЅР°Р·РІР°РЅРёСЏ",
-			price: formatPrice(item.price),
-			rating: formatRating(item.rating),
-			status: {
-				label: item.active ? statusLabelActive : statusLabelInactive,
-				tone: item.active ? "green" : "red"
-			},
-			categories: collectCategoryBadges(item.categories),
-			tags: collectNamedLabels(item.tags)
-		}));
+		return rawSubscriptions.value.map((item) => {
+			const categories = collectCategoryChips(item.categories);
+			const tags = item.tags
+				.map((entry) => normalizeText(entry.name))
+				.filter((entry): entry is string => Boolean(entry));
+
+			return {
+				title: item.name || "Без названия",
+				price: formatPrice(item.price),
+				rating: formatRating(item.rating),
+				status: {
+					label: item.active ? "Активна" : "Неактивна",
+					tone: item.active ? "green" : "red"
+				},
+				categories: categories.length ? categories : [buildUncategorizedCategoryChip()],
+				tags: tags.length ? tags : [DEFAULT_TAG_LABEL]
+			};
+		});
 	});
 
 	const safeUserName = computed(() => {
 		const name = clientName.value.trim();
-		return name || "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ";
+		return name || "Пользователь";
 	});
 
 	const monthSpend = computed(() => {
@@ -292,38 +272,39 @@
 		}, 0);
 	});
 
-	const categorySpendData = computed<CategorySpendItem[]>(() => {
-		const uncategorizedLabel = "Без категории";
-		const sums = new Map<string, CategorySpendItem>();
+	const remainingSpend = computed(() => {
+		return rawSubscriptions.value.reduce((sum, item) => {
+			const price = Number.isFinite(item.price) ? item.price : 0;
+			return isAlreadyPaidThisMonth(item.date) ? sum : sum + price;
+		}, 0);
+	});
 
+	const categorySpendRows = computed<CategorySpendRow[]>(() => {
+		const sums = new Map<string, CategorySpendRow>();
 		for (const subscription of rawSubscriptions.value) {
 			const price = Number.isFinite(subscription.price) ? subscription.price : 0;
 			if (price <= 0) {
 				continue;
 			}
 
-			const categories = collectCategoryBadges(subscription.categories);
-			if (!categories.length) {
-				appendCategorySpend(sums, uncategorizedLabel, DEFAULT_CATEGORY_CHIP_COLOR, price);
-				continue;
-			}
-
-			const share = price / categories.length;
-			for (const category of categories) {
-				appendCategorySpend(sums, category.label, category.color, share);
+			const categories = collectCategoryChips(subscription.categories);
+			const usedCategories = categories.length ? categories : [buildUncategorizedCategoryChip()];
+			const share = price / usedCategories.length;
+			for (const category of usedCategories) {
+				const label = normalizeText(category.label) || UNCATEGORIZED_LABEL;
+				const color = normalizeCategoryColor(category.color);
+				const existing = sums.get(label);
+				if (existing) {
+					existing.value += share;
+				} else {
+					sums.set(label, { label, value: share, color });
+				}
 			}
 		}
 
 		return [...sums.values()]
 			.toSorted((left, right) => right.value - left.value)
-			.slice(0, 6);
-	});
-
-	const remainingSpend = computed(() => {
-		return rawSubscriptions.value.reduce((sum, item) => {
-			const price = Number.isFinite(item.price) ? item.price : 0;
-			return isAlreadyPaidThisMonth(item.date) ? sum : sum + price;
-		}, 0);
+			.slice(0, 8);
 	});
 
 	const currentMonthLabel = computed(() => {
@@ -333,72 +314,20 @@
 
 	const ratingSlides = computed<RatingSlide[]>(() => {
 		return rawSubscriptions.value.map((subscription) => {
-			const { top, bottom } = splitSubscriptionTitle(subscription.name || "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430");
-			const categoryChips = collectCategoryBadges(subscription.categories).map((chip) => ({
-				label: chip.label,
-				color: chip.color
-			}));
-			const tagChips = collectNamedLabels(subscription.tags).map((label) => ({
-				label,
-				color: DEFAULT_CATEGORY_CHIP_COLOR
-			}));
-			const chips = [...categoryChips, ...tagChips];
+			const { top, bottom } = splitSubscriptionTitle(subscription.name || "Подписка");
+			const chips = [
+				...subscription.categories.map((entry) => entry.name || "Категория"),
+				...subscription.tags.map((entry) => entry.name || "Тег")
+			].filter(Boolean);
 
 			return {
 				id: subscription.routeId || subscription.id,
 				titleTop: top,
 				titleBottom: bottom,
-				chips: chips.slice(0, 5)
+				chips: chips.length ? chips.slice(0, 5) : ["Подписка"]
 			};
 		});
 	});
-
-	function collectNamedLabels(items: StrapiItem[]): string[] {
-		return items
-			.map((entry) => parseSerializedCategory(entry.name)?.label || normalizeText(entry.name))
-			.filter(Boolean);
-	}
-
-	function collectCategoryBadges(items: StrapiItem[]): CategoryChip[] {
-		return items
-			.map((entry) => {
-				const parsedFromJson = parseSerializedCategory(entry.name);
-				const label = parsedFromJson?.label || normalizeText(entry.name);
-				if (!label) {
-					return null;
-				}
-				return {
-					label,
-					color: normalizeCategoryColor(entry.color || parsedFromJson?.color)
-				};
-			})
-			.filter((entry): entry is CategoryChip => Boolean(entry));
-	}
-
-	function appendCategorySpend(
-		target: Map<string, CategorySpendItem>,
-		label: string,
-		color: string,
-		value: number
-	): void {
-		const normalizedLabel = normalizeText(label) || "Без категории";
-		const normalizedValue = Number.isFinite(value) ? value : 0;
-		if (normalizedValue <= 0) {
-			return;
-		}
-
-		const existing = target.get(normalizedLabel);
-		if (existing) {
-			existing.value += normalizedValue;
-			return;
-		}
-
-		target.set(normalizedLabel, {
-			label: normalizedLabel,
-			value: normalizedValue,
-			color: normalizeCategoryColor(color)
-		});
-	}
 
 	function normalizeCollectionClient(input: unknown): NormalizedClient | null {
 		if (!input || typeof input !== "object") {
@@ -437,8 +366,8 @@
 		return {
 			id,
 			routeId,
-			name: rawClient.name?.trim() || "Р‘РµР· РёРјРµРЅРё",
-			email: rawClient.email?.trim() || "Email РЅРµ СѓРєР°Р·Р°РЅ",
+			name: rawClient.name?.trim() || "Без имени",
+			email: rawClient.email?.trim() || "Email не указан",
 			subscriptions: rawSubscriptions.map((entry) => {
 				const subscription = unwrapEntity(entry) as StrapiSubscription;
 				const id = String(subscription.id ?? "");
@@ -447,7 +376,7 @@
 					id,
 					routeId,
 					ratingEntryId: null,
-					name: subscription.name?.trim() || "Р‘РµР· РЅР°Р·РІР°РЅРёСЏ",
+					name: subscription.name?.trim() || "Без названия",
 					price: Number(subscription.price ?? 0),
 					active: Boolean(subscription.active),
 					rating: 50,
@@ -495,7 +424,7 @@
 						"fields[0]": "rating",
 						"fields[1]": "documentId",
 						"filters[client][id][$eq]": client.id,
-						"populate[subscription][fields][0]": "documentId",
+						"populate[subscription]": "*",
 						"pagination[page]": "1",
 						"pagination[pageSize]": "200"
 					}
@@ -509,7 +438,7 @@
 						"fields[0]": "rating",
 						"fields[1]": "documentId",
 						"filters[client][documentId][$eq]": client.routeId,
-						"populate[subscription][fields][0]": "documentId",
+						"populate[subscription]": "*",
 						"pagination[page]": "1",
 						"pagination[pageSize]": "200"
 					}
@@ -589,6 +518,74 @@
 		return value;
 	}
 
+	function normalizeText(value: unknown): string {
+		if (typeof value === "string") {
+			return value.trim();
+		}
+		if (value === null || value === undefined) {
+			return "";
+		}
+		return String(value).trim();
+	}
+
+	function normalizeCategoryColor(value: unknown): string {
+		const normalized = normalizeText(value);
+		if (!normalized) {
+			return CATEGORY_SECONDARY_COLOR;
+		}
+		if (HEX_COLOR_RE.test(normalized)) {
+			return normalized;
+		}
+		if (BARE_HEX_COLOR_RE.test(normalized)) {
+			return `#${normalized}`;
+		}
+		return CATEGORY_SECONDARY_COLOR;
+	}
+
+	function parseSerializedCategory(value: unknown): { label: string, color: string } | null {
+		const normalized = normalizeText(value);
+		if (!normalized || !normalized.startsWith("{") || !normalized.endsWith("}")) {
+			return null;
+		}
+		try {
+			const parsed = JSON.parse(normalized) as Record<string, unknown>;
+			const label = normalizeText(parsed.label);
+			if (!label) {
+				return null;
+			}
+			return {
+				label,
+				color: normalizeCategoryColor(parsed.color)
+			};
+		} catch {
+			return null;
+		}
+	}
+
+	function collectCategoryChips(input: unknown): CategoryChip[] {
+		return extractRelationList(input)
+			.map((item) => {
+				const relation = unwrapEntity(item) as StrapiItem;
+				const parsed = parseSerializedCategory(relation.name);
+				const label = normalizeText(parsed?.label || relation.name);
+				if (!label) {
+					return null;
+				}
+				return {
+					label,
+					color: normalizeCategoryColor(relation.color || parsed?.color)
+				};
+			})
+			.filter((entry): entry is CategoryChip => Boolean(entry));
+	}
+
+	function buildUncategorizedCategoryChip(): CategoryChip {
+		return {
+			label: UNCATEGORIZED_LABEL,
+			color: CATEGORY_PRIMARY_COLOR
+		};
+	}
+
 	function formatPrice(price: number): string {
 		return new Intl.NumberFormat("ru-RU", {
 			style: "currency",
@@ -606,12 +603,12 @@
 	function splitSubscriptionTitle(name: string): { top: string, bottom: string } {
 		const compact = name.trim().replace(COMPACT_WHITESPACE_RE, " ");
 		if (!compact) {
-			return { top: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", bottom: "\u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438" };
+			return { top: "Название", bottom: "подписки" };
 		}
 
 		const words = compact.split(" ");
 		if (words.length === 1) {
-			return { top: words[0], bottom: "\u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0430" };
+			return { top: words[0], bottom: "подписка" };
 		}
 
 		return {
@@ -639,7 +636,6 @@
 		if (!data.value) {
 			return;
 		}
-		showRecommendationPrompt.value = false;
 
 		const ratingDelta = payload.direction === "like" ? 5 : -5;
 		const updatedSubscriptions = data.value.subscriptions.map((subscription) => {
@@ -664,11 +660,6 @@
 		});
 		if (!target) {
 			return;
-		}
-
-		if (payload.direction === "dislike") {
-			dislikedSubscriptionName.value = normalizeText(target.name) || FALLBACK_SUBSCRIPTION_NAME;
-			showRecommendationPrompt.value = target.rating < LOW_RATING_THRESHOLD;
 		}
 
 		try {
@@ -711,10 +702,6 @@
 		} catch (error) {
 			console.error("Failed to update subscription rating", error);
 		}
-	}
-
-	function onBottomActionsDismissed(): void {
-		showRecommendationPrompt.value = false;
 	}
 
 	async function findOrphanSubscriptionClientRatingEntry(subscription: { id: string, routeId: string }): Promise<string | null> {
@@ -813,94 +800,6 @@
 			return null;
 		}
 		return String(value);
-	}
-
-	function normalizeText(value: unknown): string {
-		if (typeof value !== "string") {
-			return "";
-		}
-		const trimmed = value.trim();
-		if (!trimmed) {
-			return "";
-		}
-		return decodeCp1251Utf8Mojibake(trimmed) || trimmed;
-	}
-
-	function decodeCp1251Utf8Mojibake(value: string): string {
-		if (!isLikelyUtf8Mojibake(value)) {
-			return "";
-		}
-
-		const bytes: number[] = [];
-		for (const char of value) {
-			const code = char.charCodeAt(0);
-			if (code <= 0x7F) {
-				bytes.push(code);
-				continue;
-			}
-			if (code === 0x0401) {
-				bytes.push(0xA8);
-				continue;
-			}
-			if (code === 0x0451) {
-				bytes.push(0xB8);
-				continue;
-			}
-			if (code >= 0x0410 && code <= 0x044F) {
-				bytes.push(code - 0x350);
-				continue;
-			}
-			return "";
-		}
-
-		try {
-			const decoded = new TextDecoder("utf-8").decode(new Uint8Array(bytes)).trim();
-			if (!decoded || decoded.includes("\uFFFD")) {
-				return "";
-			}
-			return decoded;
-		} catch {
-			return "";
-		}
-	}
-
-	function isLikelyUtf8Mojibake(value: string): boolean {
-		const markerCount = (value.match(MOJIBAKE_MARKER_RE) || []).length;
-		return markerCount >= 2 && markerCount * 3 >= value.length;
-	}
-
-	function parseSerializedCategory(value: unknown): CategoryChip | null {
-		const normalized = normalizeText(value);
-		if (!normalized || !normalized.startsWith("{") || !normalized.endsWith("}")) {
-			return null;
-		}
-		try {
-			const parsed = JSON.parse(normalized) as Record<string, unknown>;
-			const label = normalizeText(parsed.label);
-			if (!label) {
-				return null;
-			}
-			return {
-				label,
-				color: normalizeCategoryColor(parsed.color)
-			};
-		} catch {
-			return null;
-		}
-	}
-
-	function normalizeCategoryColor(value: unknown): string {
-		const normalized = normalizeText(value);
-		if (!normalized) {
-			return DEFAULT_CATEGORY_CHIP_COLOR;
-		}
-		if (HEX_COLOR_RE.test(normalized)) {
-			return normalized;
-		}
-		if (BARE_HEX_COLOR_RE.test(normalized)) {
-			return `#${normalized}`;
-		}
-		return DEFAULT_CATEGORY_CHIP_COLOR;
 	}
 
 	function toRelationId(value: string): number | string {

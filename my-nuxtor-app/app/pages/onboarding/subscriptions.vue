@@ -202,12 +202,15 @@
 	}
 
 	const SWIPE_THRESHOLD = 90;
+	const CARD_EXIT_OFFSET = 460;
+	const CARD_EXIT_DURATION_MS = 210;
 	const MAX_ROTATE = 12;
 	const suggestions = ref<SuggestedSubscription[]>([]);
 	const cursor = ref(0);
 	const isLoading = ref(true);
 	const isCompleted = ref(false);
 	const isActionPending = ref(false);
+	const isCardExiting = ref(false);
 	const scanError = ref("");
 	const scanHint = ref("");
 	const addedCount = ref(0);
@@ -226,7 +229,11 @@
 		const rotate = Math.max(-MAX_ROTATE, Math.min(MAX_ROTATE, dragX.value / 18));
 		return {
 			transform: `translateX(${dragX.value}px) rotate(${rotate}deg)`,
-			transition: dragging.value ? "none" : "transform 180ms ease"
+			transition: dragging.value
+				? "none"
+				: isCardExiting.value
+					? `transform ${CARD_EXIT_DURATION_MS}ms cubic-bezier(0.22, 0.61, 0.36, 1)`
+					: "transform 180ms ease"
 		};
 	});
 
@@ -307,7 +314,7 @@
 	}
 
 	function onPointerDown(event: PointerEvent): void {
-		if (isActionPending.value || !current.value) {
+		if (isActionPending.value || isCardExiting.value || !current.value) {
 			return;
 		}
 		dragging.value = true;
@@ -344,25 +351,29 @@
 
 		isActionPending.value = true;
 		scanError.value = "";
+		triggerReaction("like");
+		const candidate = current.value;
 		try {
-			await $fetch("/onboarding/accept-suggestion", {
-				method: "POST",
-				body: {
-					name: current.value.name,
-					brand: current.value.brand,
-					price: current.value.price,
-					nextChargeDate: current.value.nextChargeDate,
-					cancelLink: current.value.cancelLink
-				}
-			});
-			triggerReaction("like");
+			await Promise.all([
+				$fetch("/onboarding/accept-suggestion", {
+					method: "POST",
+					body: {
+						name: candidate.name,
+						brand: candidate.brand,
+						price: candidate.price,
+						nextChargeDate: candidate.nextChargeDate,
+						cancelLink: candidate.cancelLink
+					}
+				}),
+				animateCardExit("right")
+			]);
 			addedCount.value += 1;
 			nextCandidate();
 		} catch (error: unknown) {
 			scanError.value = error instanceof Error ? error.message : "Не удалось добавить подписку.";
 		} finally {
 			isActionPending.value = false;
-			dragX.value = 0;
+			resetCardPosition();
 		}
 	}
 
@@ -370,9 +381,16 @@
 		if (isActionPending.value || !current.value) {
 			return;
 		}
-		triggerReaction("dislike");
-		nextCandidate();
-		dragX.value = 0;
+
+		isActionPending.value = true;
+		try {
+			triggerReaction("dislike");
+			await animateCardExit("left");
+			nextCandidate();
+		} finally {
+			isActionPending.value = false;
+			resetCardPosition();
+		}
 	}
 
 	function nextCandidate(): void {
@@ -454,6 +472,25 @@
 			likeBump.value = false;
 			dislikeBump.value = false;
 		}, 260);
+	}
+
+	async function animateCardExit(direction: "left" | "right"): Promise<void> {
+		isCardExiting.value = true;
+		dragging.value = false;
+		dragX.value = direction === "right" ? CARD_EXIT_OFFSET : -CARD_EXIT_OFFSET;
+		await waitFor(CARD_EXIT_DURATION_MS);
+	}
+
+	function resetCardPosition(): void {
+		isCardExiting.value = false;
+		dragging.value = false;
+		dragX.value = 0;
+	}
+
+	function waitFor(durationMs: number): Promise<void> {
+		return new Promise((resolve) => {
+			setTimeout(resolve, durationMs);
+		});
 	}
 
 	function normalizeSenderDomain(sender: string): string {
