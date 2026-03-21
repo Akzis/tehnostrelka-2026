@@ -15,12 +15,12 @@
 				class="btn-anim bot-float max-w-[58vw] truncate rounded-full bg-[#8491ee] px-4 py-3 text-[15px] font-normal text-white shadow-[0_12px_28px_rgba(132,145,238,0.55)] sm:px-6 sm:text-[16px]"
 				@click="openChat"
 			>
-				РќРµР№СЂРѕР‘РѕСЂРёСЃ
+				НейроБорис
 			</button>
 			<button
 				type="button"
 				class="btn-anim grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#8491ee] text-black shadow-[0_10px_24px_rgba(132,145,238,0.45)] sm:h-16 sm:w-16"
-				aria-label="РћС‚РєСЂС‹С‚СЊ РјРµРЅСЋ"
+				aria-label="Открыть меню"
 				@click="toggleMenu"
 			>
 				<svg
@@ -45,21 +45,21 @@
 		>
 			<header class="flex items-center justify-between border-b border-black/10 px-1 pb-2">
 				<h3 class="text-[16px] font-medium text-black">
-					РќРµР№СЂРѕР‘РѕСЂРёСЃ
+					НейроБорис
 				</h3>
 				<button
 					type="button"
 					class="btn-anim grid h-8 w-8 place-items-center rounded-full bg-[#cfcfcf] text-[18px] leading-none text-black"
-					aria-label="Р—Р°РєСЂС‹С‚СЊ С‡Р°С‚"
+					aria-label="Закрыть чат"
 					@click="isChatOpen = false"
 				>
-					Г—
+					×
 				</button>
 			</header>
 
 			<div class="mt-3 flex-1 space-y-2 overflow-y-auto pr-1">
 				<p v-if="!chatMessages.length" class="text-[13px] text-black/55">
-					РќР°РїРёС€РёС‚Рµ РІРѕРїСЂРѕСЃ
+					Напишите вопрос
 				</p>
 				<article
 					v-for="message in chatMessages"
@@ -78,7 +78,7 @@
 					v-model="chatInput"
 					type="text"
 					class="h-10 w-full rounded-full border border-black/10 bg-white px-3 text-[13px] text-black outline-none focus:border-[#6876e6]"
-					placeholder="Р’РІРµРґРёС‚Рµ СЃРѕРѕР±С‰РµРЅРёРµ..."
+					placeholder="Введите сообщение..."
 					:disabled="isSending"
 				>
 				<button
@@ -87,7 +87,7 @@
 					:disabled="isSending || !chatInput.trim()"
 					:class="isSending || !chatInput.trim() ? 'cursor-not-allowed opacity-70' : ''"
 				>
-					{{ isSending ? "..." : "РћС‚РїСЂ." }}
+					{{ isSending ? "..." : "Отпр." }}
 				</button>
 			</form>
 			<p v-if="chatError" class="mt-2 text-[12px] text-[#9a3030]">
@@ -108,28 +108,28 @@
 					class="block rounded-xl px-3 py-2 text-[14px] text-black hover:bg-black/5 dark:text-white/90 dark:hover:bg-white/10"
 					@click="isMenuOpen = false"
 				>
-					Р“Р»Р°РІРЅР°СЏ
+					Главная
 				</NuxtLink>
 				<NuxtLink
 					to="/subscriptions"
 					class="mt-1 block rounded-xl px-3 py-2 text-[14px] text-black hover:bg-black/5 dark:text-white/90 dark:hover:bg-white/10"
 					@click="isMenuOpen = false"
 				>
-					РџРѕРґРїРёСЃРєРё
+					Подписки
 				</NuxtLink>
 				<NuxtLink
 					to="/subscriptions/add"
 					class="mt-1 block rounded-xl px-3 py-2 text-[14px] text-black hover:bg-black/5 dark:text-white/90 dark:hover:bg-white/10"
 					@click="isMenuOpen = false"
 				>
-					Р”РѕР±Р°РІРёС‚СЊ РїРѕРґРїРёСЃРєСѓ
+					Добавить подписку
 				</NuxtLink>
 				<button
 					type="button"
 					class="mt-1 block w-full rounded-xl px-3 py-2 text-left text-[14px] text-[#9a3030] hover:bg-black/5 dark:text-[#f08d8d] dark:hover:bg-white/10"
 					@click="logout"
 				>
-					Р’С‹Р№С‚Рё
+					Выйти
 				</button>
 			</div>
 		</div>
@@ -230,11 +230,11 @@
 				chatSessionId.value = sessionId;
 			}
 
-			const botText = formatAssistantReply(response.text) || "РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ РѕС‚РІРµС‚ РѕС‚ Langflow.";
+			const botText = formatAssistantReply(response.text) || "Не удалось получить ответ от Langflow.";
 			appendMessage("assistant", botText);
 		} catch (error: unknown) {
-			chatError.value = error instanceof Error ? error.message : "РћС€РёР±РєР° РѕС‚РїСЂР°РІРєРё СЃРѕРѕР±С‰РµРЅРёСЏ.";
-			appendMessage("assistant", "РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ РѕС‚РІРµС‚. РџРѕРїСЂРѕР±СѓР№С‚Рµ РµС‰Рµ СЂР°Р·.");
+			chatError.value = error instanceof Error ? error.message : "Ошибка отправки сообщения.";
+			appendMessage("assistant", "Не удалось получить ответ. Попробуйте еще раз.");
 		} finally {
 			isSending.value = false;
 		}
