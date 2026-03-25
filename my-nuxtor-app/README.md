@@ -1,116 +1,169 @@
-<p align="center">
-    <img width="150" src="./public/logo.png" alt="logo">
-</p>
-<h1 align="center">NUXTOR</h1>
-<p align="center">
-A spiritual successor of <a href="https://github.com/NicolaSpadari/vitauri">ViTauri</a>, made with <a href="https://nuxt.com">Nuxt 4</a> and <a href="https://v2.tauri.app">Tauri 2</a>
-<br>
-Build super fast desktop applications!
-</p>
+# Tehnostrelka 2026: менеджер подписок (Nuxt 4 + Tauri 2)
 
-<br />
+Клиентское приложение для контроля подписок: вход через Яндекс, импорт возможных подписок из Яндекс Почты (IMAP), ручное управление подписками, аналитика трат и интеграция с Langflow.
 
-<p float="left">
-	<img src="https://img.shields.io/github/package-json/v/NicolaSpadari/nuxtor" />
-	<img src="https://img.shields.io/github/license/NicolaSpadari/nuxtor" />
-</p>
+## Что умеет приложение
 
-<br />
+- Регистрация и вход через Яндекс OAuth.
+- Онбординг с автопоиском подписок в Яндекс Почте.
+- Парсинг писем и PDF-вложений чеков для поиска регулярных списаний.
+- Подтверждение найденных подписок свайп-карточками.
+- Ручное добавление подписок (платные и пробные сценарии).
+- Просмотр и редактирование подписки: цена, ссылка, теги, категории, статус.
+- Рейтинг подписок и персональные подсказки при низкой оценке.
+- Интеграция с Langflow (чат/ассистент).
 
-<div align="center">
-<img src="./public/screenshot.png">
-</div>
+## Технологии
 
-<p align="center">Powered by Nuxt 4</p>
+- Nuxt 4 (SSR отключен для Tauri-режима)
+- Vue 3 + TypeScript
+- Nuxt UI + TailwindCSS
+- Tauri 2
+- nuxt-auth-utils (OAuth + сессии)
+- Strapi (внешний API/хранилище данных)
 
-Check more screenshots at [preview](https://github.com/NicolaSpadari/nuxtor/blob/main/preview.md)
+## Требования
 
-<br />
+- Node.js 20+
+- npm (в проекте включен `only-allow npm`)
+- Rust toolchain + Tauri prerequisites
+- Для мобильной сборки: Android Studio / Xcode (по необходимости)
 
-## Technologies run-down
+Инструкции по окружению Tauri: https://tauri.app/start/prerequisites/
 
-- Nuxt v4
-- Tauri v2
-- NuxtUI v4
-- TailwindCSS v4
-- Typescript
-- ESLint
-- Auto imports (for Tauri api too!)
+## Быстрый старт
 
-## Functionalities
+```bash
+cd my-nuxtor-app
+npm install
+```
 
-- Run shell commands from the app
-- Send custom notifications to the client (remember to turn on/grant notifications in your computer settings)
-- Display OS related informations
-- Store and retrieve data locally
-- Show tray icon
-- Support all Nuxt functionalities (routing/layout/middleware/modules/etc...)
+Создайте `.env` на основе примера:
 
-## Setup
+```bash
+# macOS/Linux
+cp .env.example .env
 
-  - Before running this app, you need to configure your environment with Rust. Take a look at the [Tauri docs](https://tauri.app/start/prerequisites).
-  - This project enforces [bun](https://bun.sh). In order to use another package manager you need to update `package.json` and `tauri.conf.json`
-  - The frontend runs on the usual port `3000` of Nuxt, the Tauri server uses the port `3001`. This settings are customizable in the `nuxt.config.ts` and `tauri.conf.json`.
-  - Once ready, follow these commands:
+# Windows PowerShell
+Copy-Item .env.example .env
+```
 
-  ```sh
-  # use this template
-  $ npx degit NicolaSpadari/nuxtor my-nuxtor-app
+Заполните переменные окружения (минимум: Strapi + OAuth Яндекса), затем:
 
-  # go into the folder
-  $ cd my-nuxtor-app
+```bash
+# веб-версия
+npm run dev
 
-  # install dependencies
-  $ bun install
+# desktop (Nuxt + окно Tauri)
+npm run tauri:dev
+```
 
-  # start the project
-  $ bun run tauri:dev
-  ```
+## Переменные окружения
 
-  This will run the Nuxt frontend and will launch the Tauri window.
+| Переменная | Обязательно | Назначение |
+| --- | --- | --- |
+| `NUXT_PUBLIC_STRAPI_URL` | Да | Базовый URL Strapi API (обычно с `/api`). |
+| `NUXT_OAUTH_YANDEX_CLIENT_ID` | Да | OAuth Client ID Яндекса. |
+| `NUXT_OAUTH_YANDEX_CLIENT_SECRET` | Да | OAuth Client Secret Яндекса. |
+| `NUXT_OAUTH_YANDEX_REDIRECT_URL` | Да | Redirect URL для OAuth (должен совпадать с настройками приложения Яндекса). |
+| `NUXT_YANDEX_MAIL_LOOKBACK_DAYS` | Нет | Глубина поиска писем в днях (по умолчанию `365`). |
+| `NUXT_YANDEX_MAIL_MAX_MESSAGES` | Нет | Лимит сообщений для сканирования (по умолчанию `2000`). |
+| `NUXT_YANDEX_MAIL_MAX_SUGGESTIONS` | Нет | Лимит подсказок подписок (по умолчанию `100`). |
+| `NUXT_LANGFLOW_BASE_URL` | Нет | URL инстанса Langflow. |
+| `NUXT_LANGFLOW_FLOW_ID` | Нет | Flow ID для server-side вызовов Langflow. |
+| `NUXT_LANGFLOW_API_KEY` | Нет | API Key для Langflow (server-side). |
+| `NUXT_LANGFLOW_AUTHORIZATION` | Нет | Альтернативный заголовок Authorization для Langflow. |
+| `NUXT_PUBLIC_LANGFLOW_HOST_URL` | Нет | Публичный URL для встроенного виджета Langflow. |
+| `NUXT_PUBLIC_LANGFLOW_FLOW_ID` | Нет | Flow ID для фронтового виджета. |
+| `NUXT_PUBLIC_LANGFLOW_WINDOW_TITLE` | Нет | Заголовок окна виджета Langflow. |
+| `NUXT_PUBLIC_LANGFLOW_API_KEY` | Нет | Публичный API key виджета (если требуется). |
+| `TAURI_DEV_HOST` | Нет | Хост для HMR в Tauri dev-режиме (по умолчанию `0.0.0.0`). |
+| `TAURI_APPLE_DEVELOPMENT_TEAM`, `APPLE_DEVELOPMENT_TEAM` | Нет | Нужны для iOS-сборок. |
 
-## Build
+## Основные команды
 
-  ```sh
-  $ bun run tauri:build
-  ```
+```bash
+npm run dev                 # Nuxt dev (web)
+npm run tauri:dev           # Nuxt + Tauri desktop
+npm run tauri:build         # релизная desktop-сборка
+npm run tauri:build:debug   # debug-сборка Tauri
+npm run tauri:dev:android   # запуск на Android (если окружение готово)
+npm run tauri:dev:ios       # запуск на iOS/macOS (если окружение готово)
+npm run lint                # ESLint --fix
+```
 
-This command will generate the Nuxt static output and bundle the project under `src-tauri/target`.
+## Пользовательский сценарий
 
-## Debug
+1. Пользователь входит через Яндекс (`/auth/yandex`).
+2. При первом входе открывается онбординг с предложением просканировать Яндекс Почту.
+3. Сервер ищет кандидатов подписок в письмах и PDF-чеках.
+4. Пользователь подтверждает/пропускает найденные подписки.
+5. Подтвержденные подписки сохраняются в Strapi.
+6. Далее доступны экраны `/home`, `/subscriptions`, `/subscriptions/item`.
 
-  ```sh
-  $ bun run tauri:build:debug
-  ```
+## Серверные роуты
 
-The same Tauri bundle will generate under `src-tauri/target`, but with the ability to open the console.
+- `GET /auth/yandex` - OAuth через Яндекс, создание/поиск клиента в Strapi.
+- `POST /auth/logout` - очистка сессии.
+- `GET /onboarding/yandex-mail` - сканирование почты и генерация подсказок подписок.
+- `POST /onboarding/accept-suggestion` - принятие подсказки и создание подписки.
+- `GET /langflow/run` - прокси-запуск Langflow по query-параметрам.
+- `POST /api/v1/run/[flowId]` - универсальный прокси к Langflow flow.
 
-## iOS development
+## Структура проекта
 
-- Requires a MacOS system, XCode installed
-- You must first setup your environment and XCode, as per [documentation](https://tauri.app/develop/#developing-your-mobile-application)
-- Make sure to have created a development team in XCode and you have choosen command line tools location in settings
-- You must install homebrew and through that install `cocoapods`
-- First time only, run `tauri ios init`
-- If everything is installed correctly, running `bun tauri:ios:dev` should fire up the iOS simulator and install Nuxtor
-- In XCode you should set All, Debug, Release "Automatically manage signing" and choose yout personal Team
-- Running `bun tauri:build:ios` will generate the .ipa file
+```text
+app/
+  pages/                    # экраны приложения
+  components/               # UI-компоненты
+  middleware/auth.global.ts # защита приватных роутов через сессию
+server/routes/              # backend-роуты Nuxt (OAuth, onboarding, Langflow)
+src-tauri/                  # Tauri часть (desktop/mobile)
+```
 
-## Android development
+## Полезные замечания
 
-- Requires Android Studio installed
-- You must first setup your environment and Android SDK, as per [documentation](https://tauri.app/develop/#developing-your-mobile-application)
-- Make sure to have installed all SDK components and NDK as indicated
-- First time only, run `tauri android init`
-- If everything is installed correctly, running `bun tauri:android:dev` should fire up the Android emulator and install Nuxtor
-- Running `bun tauri:build:android` will generate the .apk file
+- Если после OAuth нет доступа к письмам, проверьте scope `mail:imap_ro`.
+- Если автопоиск ничего не находит, убедитесь, что в Яндекс Почте включен IMAP.
+- Приватные страницы защищены глобальным middleware: без сессии редирект на `/login`.
 
-## Notes
+## Strapi (backend в этом репозитории)
 
-- Tauri v2 brings some big refactors, such as packages names and permission management. New permissions have to be granted under `src-tauri/capabilities/main.json`
-- Tauri functions are auto imported with the help of a custom module, named like `useTauri<LibraryName>`. If another Tauri plugin is added, then the module has to be updated to support its functions under `app/modules/tauri.ts`
-- As per [documentation](https://tauri.app/start/frontend/nuxt/#checklist), Nuxt SSR must be disabled in order for Tauri to act as the backend. Still, all Nuxt goodies will be functional.
+Strapi находится в соседней папке `back tech` и используется как основное API/хранилище данных для Nuxt-приложения.
 
-## License
+### Локальный запуск Strapi
 
-MIT License © 2024-PRESENT [NicolaSpadari](https://github.com/NicolaSpadari)
+```bash
+cd "../back tech"
+npm install
+# Windows PowerShell
+Copy-Item .env.example .env
+npm run develop
+```
+
+После запуска Strapi обычно доступен по `http://localhost:1337`, а API — по `http://localhost:1337/api`.
+Для фронта в `my-nuxtor-app/.env` укажите:
+
+```env
+NUXT_PUBLIC_STRAPI_URL=http://localhost:1337/api
+```
+
+### Какие коллекции использует фронт
+
+- `clients`
+- `subscriptions`
+- `subscription-clients`
+- `categories`
+- `tags`
+
+Дополнительно в Strapi есть кастомный роут `POST /api/clients/login`.
+
+### Что проверить в админке Strapi
+
+- Права ролей (`Users & Permissions`) для используемых collection types.
+- Публикацию записей (в проекте включен `draftAndPublish`).
+- CORS, если фронт и Strapi работают на разных доменах/портах.
+
+## Лицензия
+
+MIT
