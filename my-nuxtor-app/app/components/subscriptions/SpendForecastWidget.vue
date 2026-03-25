@@ -47,9 +47,28 @@
 
 				<div
 					v-if="isCalendarOpen"
-					class="pointer-events-none absolute left-0 right-0 top-full z-50 mt-2"
+					class="pointer-events-none fixed inset-0 z-[130] flex items-start justify-center px-3 pt-14 sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-full sm:z-50 sm:mt-2 sm:block sm:px-0 sm:pt-0"
 				>
-					<div class="pointer-events-auto rounded-[20px] bg-[#dddddd] p-4 shadow-[0_14px_28px_rgba(0,0,0,0.16)]">
+					<button
+						type="button"
+						class="pointer-events-auto absolute inset-0 bg-black/25 sm:hidden"
+						aria-label="Закрыть календарь"
+						@click="closeCalendar"
+					/>
+
+					<div class="pointer-events-auto relative w-full max-w-[360px] rounded-[20px] bg-[#dddddd] p-4 shadow-[0_14px_28px_rgba(0,0,0,0.16)] sm:w-auto sm:max-w-none">
+						<div class="mb-3 flex items-center justify-between sm:hidden">
+							<p class="text-[13px] font-medium text-black/75">
+								{{ activeCalendarField === "start" ? "Дата начала" : "Дата окончания" }}
+							</p>
+							<button
+								type="button"
+								class="btn-anim rounded-full bg-[#cfcfcf] px-3 py-1 text-[12px] text-black/70"
+								@click="closeCalendar"
+							>
+								Закрыть
+							</button>
+						</div>
 						<div class="mb-3 flex items-center justify-between">
 							<button
 								type="button"
@@ -58,17 +77,17 @@
 							>
 								‹
 							</button>
-							<div class="relative flex items-center gap-2">
+							<div class="relative min-w-0 flex items-center gap-2">
 								<button
 									type="button"
-									class="btn-anim rounded-full bg-[#cfcfcf] px-3 py-1 text-[13px] font-medium capitalize"
+									class="btn-anim rounded-full bg-[#cfcfcf] px-2.5 py-1 text-[12px] font-medium capitalize sm:px-3 sm:text-[13px]"
 									@click="toggleMonthPicker"
 								>
 									{{ monthName }}
 								</button>
 								<button
 									type="button"
-									class="btn-anim rounded-full bg-[#cfcfcf] px-3 py-1 text-[13px] font-medium"
+									class="btn-anim rounded-full bg-[#cfcfcf] px-2.5 py-1 text-[12px] font-medium sm:px-3 sm:text-[13px]"
 									@click="toggleYearPicker"
 								>
 									{{ calendarYear }}
@@ -76,7 +95,7 @@
 
 								<div
 									v-if="showMonthPicker"
-									class="absolute left-0 top-10 z-40 grid w-[180px] grid-cols-3 gap-1 rounded-xl bg-[#d7d7d7] p-2 shadow-[0_10px_22px_rgba(0,0,0,0.14)]"
+									class="absolute left-0 right-0 top-10 z-40 grid grid-cols-3 gap-1 rounded-xl bg-[#d7d7d7] p-2 shadow-[0_10px_22px_rgba(0,0,0,0.14)] sm:right-auto sm:w-[180px]"
 								>
 									<button
 										v-for="monthItem in monthOptions"
@@ -92,11 +111,11 @@
 
 								<div
 									v-if="showYearPicker"
-									class="absolute right-0 top-10 z-40 w-24 overflow-hidden rounded-xl border border-black/10 bg-[#d7d7d7] p-1.5 shadow-[0_10px_22px_rgba(0,0,0,0.2)]"
+									class="absolute left-0 right-0 top-10 z-40 overflow-hidden rounded-xl border border-black/10 bg-[#d7d7d7] p-1.5 shadow-[0_10px_22px_rgba(0,0,0,0.2)] sm:left-auto sm:right-0 sm:w-24"
 								>
 									<div
 										ref="yearPickerRef"
-										class="year-picker-scroll h-44 overflow-y-auto overscroll-contain pr-0.5"
+										class="year-picker-scroll h-36 overflow-y-auto overscroll-contain pr-0.5 sm:h-44"
 										@wheel.stop
 										@touchmove.stop
 									>
@@ -135,7 +154,7 @@
 								:key="cell.key"
 								type="button"
 								:disabled="!cell.iso"
-								class="h-9 rounded-full text-[12px] transition"
+								class="h-10 rounded-full text-[13px] transition sm:h-9 sm:text-[12px]"
 								:class="cellClass(cell)"
 								@click="selectDate(cell.iso)"
 							>

@@ -24,6 +24,13 @@
 }
 
 @layer base {
+	html,
+	body,
+	#__nuxt {
+		max-width: 100%;
+		overflow-x: hidden;
+	}
+
 	-webkit-tap-highlight-color: transparent;
 }
 

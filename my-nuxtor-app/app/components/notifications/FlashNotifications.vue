@@ -1,10 +1,9 @@
 <template>
 	<Teleport to="body">
 		<div
-			class="pointer-events-none fixed inset-x-0 z-[120] flex justify-end"
-			:style="notificationsContainerStyle"
+			class="pointer-events-none fixed inset-x-0 top-0 z-[120] px-3 pt-3 sm:px-4 sm:pt-4"
 		>
-			<div class="flex w-[min(360px,100%)] flex-col items-end gap-2">
+			<div class="ml-auto flex w-full max-w-[360px] flex-col items-end gap-2">
 				<button
 					type="button"
 					class="pointer-events-auto relative grid h-12 w-12 place-items-center rounded-full border border-[#b8c1fb] bg-[#e0e5ff] text-[#1d2f7f] shadow-[0_10px_24px_rgba(0,0,0,0.18)] transition-colors hover:bg-[#d5dcff]"
@@ -17,7 +16,7 @@
 					</svg>
 					<span
 						v-if="notifications.length"
-						class="absolute -right-1 -top-1 rounded-full bg-[#e15858] px-1.5 py-0.5 text-[10px] leading-none font-semibold text-white"
+						class="absolute right-0 top-0 rounded-full bg-[#e15858] px-1.5 py-0.5 text-[10px] leading-none font-semibold text-white"
 					>
 						{{ notifications.length > 99 ? "99+" : notifications.length }}
 					</span>
@@ -25,21 +24,21 @@
 
 				<div
 					v-if="isOpen"
-					class="max-h-[calc(100dvh-2rem-3.5rem)] w-full overflow-y-auto pr-1"
+					class="max-h-[calc(100dvh-2rem-3.5rem)] w-full overflow-y-auto"
 				>
 					<TransitionGroup name="flash-toast" tag="div" class="contents">
 						<article
 							v-for="item in visibleNotifications"
 							:key="item.id"
-							class="pointer-events-auto rounded-[16px] border px-4 py-3 shadow-[0_14px_30px_rgba(0,0,0,0.18)] backdrop-blur"
+							class="pointer-events-auto max-w-full rounded-[16px] border px-4 py-3 shadow-[0_14px_30px_rgba(0,0,0,0.18)] backdrop-blur"
 							:class="toastClass(item.type)"
 						>
 							<div class="flex items-start gap-3">
 								<div class="min-w-0 flex-1">
-									<h3 class="text-[14px] leading-tight font-semibold">
+									<h3 class="break-words text-[14px] leading-tight font-semibold">
 										{{ item.title }}
 									</h3>
-									<p class="mt-1 text-[13px] leading-tight opacity-90">
+									<p class="mt-1 break-words text-[13px] leading-tight opacity-90">
 										{{ item.message }}
 									</p>
 									<p class="mt-1 text-[11px] leading-tight opacity-70">
@@ -64,12 +63,6 @@
 
 <script setup lang="ts">
 	const PANEL_OPEN_STORAGE_KEY = "flash-notifications-panel-open-v1";
-	const notificationsContainerStyle = {
-		top: "max(0.75rem, env(safe-area-inset-top))",
-		paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
-		paddingRight: "max(0.75rem, env(safe-area-inset-right))"
-	} as const;
-
 	const notifications = useFlashNotifications();
 	const visibleNotifications = computed(() => notifications.value.toReversed());
 	const isOpen = ref(true);

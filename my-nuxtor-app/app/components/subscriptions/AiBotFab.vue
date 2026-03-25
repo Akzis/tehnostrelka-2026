@@ -1,4 +1,4 @@
-<template>
+﻿<template>
 	<Teleport to="body">
 		<div
 			v-if="isMenuOpen || isChatOpen"
@@ -7,41 +7,42 @@
 		/>
 
 		<div
-			class="fixed inset-x-0 z-[70] flex justify-end"
-			:style="fabDockStyle"
+			class="pointer-events-none fixed inset-x-0 bottom-0 z-[70] px-3 pb-3 sm:px-4 sm:pb-4"
 		>
-			<button
-				type="button"
-				class="btn-anim bot-float max-w-[58vw] truncate rounded-full bg-[#8491ee] px-4 py-3 text-[15px] font-normal text-white shadow-[0_12px_28px_rgba(132,145,238,0.55)] sm:px-6 sm:text-[16px]"
-				@click="openChat"
-			>
-				НейроБорис
-			</button>
-			<button
-				type="button"
-				class="btn-anim grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#8491ee] text-black shadow-[0_10px_24px_rgba(132,145,238,0.45)] sm:h-16 sm:w-16"
-				aria-label="Открыть меню"
-				@click="toggleMenu"
-			>
-				<svg
-					viewBox="0 0 24 24"
-					class="h-7 w-7"
-					fill="none"
-					stroke="currentColor"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2"
+			<div class="pointer-events-auto ml-auto flex w-full max-w-[300px] items-center justify-end gap-2">
+				<button
+					type="button"
+					class="btn-anim bot-float min-w-0 flex-1 rounded-full bg-[#8491ee] px-4 py-3 text-center text-[15px] font-normal text-white shadow-[0_12px_28px_rgba(132,145,238,0.55)] sm:px-6 sm:text-[16px]"
+					@click="openChat"
 				>
-					<line x1="4" y1="6.5" x2="20" y2="6.5" />
-					<line x1="4" y1="12" x2="20" y2="12" />
-					<line x1="4" y1="17.5" x2="20" y2="17.5" />
-				</svg>
-			</button>
+					НейроБорис
+				</button>
+				<button
+					type="button"
+					class="btn-anim grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#8491ee] text-black shadow-[0_10px_24px_rgba(132,145,238,0.45)] sm:h-16 sm:w-16"
+					aria-label="Открыть меню"
+					@click="toggleMenu"
+				>
+					<svg
+						viewBox="0 0 24 24"
+						class="h-7 w-7"
+						fill="none"
+						stroke="currentColor"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+					>
+						<line x1="4" y1="6.5" x2="20" y2="6.5" />
+						<line x1="4" y1="12" x2="20" y2="12" />
+						<line x1="4" y1="17.5" x2="20" y2="17.5" />
+					</svg>
+				</button>
+			</div>
 		</div>
 
 		<section
 			v-if="isChatOpen"
-			class="fixed left-4 top-4 z-[72] flex h-[min(70dvh,620px)] w-[min(430px,calc(100dvw-2rem))] flex-col rounded-2xl bg-[#dddddd] p-3 shadow-[0_12px_34px_rgba(0,0,0,0.24)] lg:left-6 lg:top-6"
+			class="fixed left-4 right-4 top-4 z-[72] flex h-[min(70dvh,620px)] w-auto max-w-[430px] flex-col rounded-2xl bg-[#dddddd] p-3 shadow-[0_12px_34px_rgba(0,0,0,0.24)] lg:left-6 lg:right-auto lg:top-6"
 		>
 			<header class="flex items-center justify-between border-b border-black/10 px-1 pb-2">
 				<h3 class="text-[16px] font-medium text-black">
@@ -96,11 +97,10 @@
 		</section>
 
 		<div
-			class="pointer-events-none fixed inset-x-0 z-[71] flex justify-end"
-			:style="fabMenuStyle"
+			class="pointer-events-none fixed inset-x-0 bottom-[4.75rem] z-[71] px-3 sm:px-4"
 		>
 			<div
-				class="max-h-[calc(100dvh-6rem)] w-[min(220px,100%)] overflow-y-auto overscroll-contain rounded-2xl bg-[#dddddd] p-2 text-black shadow-[0_10px_30px_rgba(0,0,0,0.2)] transition-all duration-200 dark:bg-[#232532] dark:text-white dark:shadow-[0_12px_34px_rgba(0,0,0,0.55)]"
+				class="ml-auto max-h-[calc(100dvh-6rem)] w-full max-w-[220px] overflow-y-auto overscroll-contain rounded-2xl bg-[#dddddd] p-2 text-black shadow-[0_10px_30px_rgba(0,0,0,0.2)] transition-all duration-200 dark:bg-[#232532] dark:text-white dark:shadow-[0_12px_34px_rgba(0,0,0,0.55)]"
 				:class="isMenuOpen ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'"
 			>
 				<NuxtLink
@@ -135,7 +135,6 @@
 		</div>
 	</Teleport>
 </template>
-
 <script setup lang="ts">
 	interface LangflowRunResponse {
 		sessionId?: string | null
@@ -172,16 +171,6 @@
 	const MARKDOWN_INLINE_CODE_RE = /`{1,3}([^`]+)`{1,3}/g;
 	const MARKDOWN_BULLET_RE = /^\s*[-+*]\s+/gm;
 	const MULTI_NEW_LINES_RE = /\n{3,}/g;
-	const fabDockStyle = {
-		bottom: "max(0.75rem, env(safe-area-inset-bottom))",
-		paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
-		paddingRight: "max(0.75rem, env(safe-area-inset-right))"
-	} as const;
-	const fabMenuStyle = {
-		bottom: "calc(4.5rem + env(safe-area-inset-bottom))",
-		paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
-		paddingRight: "max(0.75rem, env(safe-area-inset-right))"
-	} as const;
 
 	const { clear: clearUserSession, fetch: fetchUserSession } = useUserSession();
 	const currentClientId = useState<string | null>("current-client-id", () => null);
@@ -230,11 +219,11 @@
 				chatSessionId.value = sessionId;
 			}
 
-			const botText = formatAssistantReply(response.text) || "Не удалось получить ответ от Langflow.";
+			const botText = formatAssistantReply(response.text) || "РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ РѕС‚РІРµС‚ РѕС‚ Langflow.";
 			appendMessage("assistant", botText);
 		} catch (error: unknown) {
-			chatError.value = error instanceof Error ? error.message : "Ошибка отправки сообщения.";
-			appendMessage("assistant", "Не удалось получить ответ. Попробуйте еще раз.");
+			chatError.value = error instanceof Error ? error.message : "РћС€РёР±РєР° РѕС‚РїСЂР°РІРєРё СЃРѕРѕР±С‰РµРЅРёСЏ.";
+			appendMessage("assistant", "РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ РѕС‚РІРµС‚. РџРѕРїСЂРѕР±СѓР№С‚Рµ РµС‰Рµ СЂР°Р·.");
 		} finally {
 			isSending.value = false;
 		}
@@ -346,3 +335,6 @@
 			.trim();
 	}
 </script>
+
+
+

@@ -71,7 +71,11 @@
 						:slides="ratingSlides"
 						@rated="onSubscriptionRated"
 					/>
-					<BottomActions />
+					<BottomActions
+						:show-prompt="Boolean(lowRatingPrompt)"
+						:subscription-name="lowRatingPrompt?.subscriptionName || 'название'"
+						@dismissed="dismissLowRatingPrompt"
+					/>
 				</div>
 			</div>
 		</div>
@@ -163,6 +167,20 @@
 		}>
 	}
 
+	interface RatingSyncTarget {
+		id: string
+		routeId: string
+		ratingEntryId: string | null
+		name: string
+		rating: number
+	}
+
+	interface LocalRatingEntry {
+		rating: number
+		ratingEntryId: string | null
+		updatedAt: string
+	}
+
 	const TRAILING_SLASH_RE = /\/$/;
 	const COMPACT_WHITESPACE_RE = /\s+/g;
 	const CATEGORY_PRIMARY_COLOR = "#6876e6";
@@ -174,8 +192,11 @@
 	const runtimeConfig = useRuntimeConfig();
 	const apiBase = computed(() => `${runtimeConfig.public.strapiUrl}`.replace(TRAILING_SLASH_RE, ""));
 	const NUMERIC_ID_RE = /^\d+$/;
+	const LOW_RATING_THRESHOLD = 25;
+	const LOCAL_RATINGS_PREFIX = "nuxtor:subscription-ratings:";
 	const currentClientId = useState<string | null>("current-client-id", () => null);
 	const currentClientEmail = useState<string | null>("current-client-email", () => null);
+	const lowRatingPrompt = ref<{ subscriptionId: string, subscriptionName: string } | null>(null);
 
 	if (import.meta.client) {
 		currentClientId.value = currentClientId.value || localStorage.getItem("current-client-id");
@@ -394,6 +415,7 @@
 		}
 
 		const ratingsBySubscriptionId = await fetchSubscriptionClientRatings(client);
+		mergeLocalRatingsIntoMap(client, ratingsBySubscriptionId);
 		if (!ratingsBySubscriptionId.size) {
 			return client;
 		}
@@ -477,6 +499,110 @@
 			if (subscriptionRouteId) {
 				result.set(subscriptionRouteId, payload);
 			}
+		}
+	}
+
+	function mergeLocalRatingsIntoMap(client: NormalizedClient, target: Map<string, { rating: number, ratingEntryId: string }>): void {
+		const localRatings = loadLocalRatings(client);
+		if (!localRatings.size) {
+			return;
+		}
+
+		for (const [subscriptionKey, localEntry] of localRatings.entries()) {
+			target.set(subscriptionKey, {
+				rating: localEntry.rating,
+				ratingEntryId: localEntry.ratingEntryId || ""
+			});
+		}
+	}
+
+	function saveLocalRatingForClient(client: NormalizedClient, target: RatingSyncTarget): void {
+		if (!import.meta.client) {
+			return;
+		}
+
+		const storageKey = buildLocalRatingsStorageKey(client);
+		if (!storageKey) {
+			return;
+		}
+
+		const current = loadLocalRatingsRecord(storageKey);
+		const payload: LocalRatingEntry = {
+			rating: target.rating,
+			ratingEntryId: target.ratingEntryId,
+			updatedAt: new Date().toISOString()
+		};
+
+		if (target.id) {
+			current[target.id] = payload;
+		}
+		if (target.routeId) {
+			current[target.routeId] = payload;
+		}
+
+		try {
+			localStorage.setItem(storageKey, JSON.stringify(current));
+		} catch {
+			// Ignore storage quota/access errors.
+		}
+	}
+
+	function loadLocalRatings(client: NormalizedClient): Map<string, LocalRatingEntry> {
+		const result = new Map<string, LocalRatingEntry>();
+		if (!import.meta.client) {
+			return result;
+		}
+
+		const storageKey = buildLocalRatingsStorageKey(client);
+		if (!storageKey) {
+			return result;
+		}
+
+		const parsed = loadLocalRatingsRecord(storageKey);
+		for (const [subscriptionKey, value] of Object.entries(parsed)) {
+			const key = normalizeText(subscriptionKey);
+			if (!key || !value || typeof value !== "object") {
+				continue;
+			}
+
+			const ratingValue = Number((value as LocalRatingEntry).rating);
+			if (!Number.isFinite(ratingValue)) {
+				continue;
+			}
+
+			result.set(key, {
+				rating: Math.max(0, Math.min(100, Math.round(ratingValue))),
+				ratingEntryId: normalizeId((value as LocalRatingEntry).ratingEntryId),
+				updatedAt: normalizeText((value as LocalRatingEntry).updatedAt) || ""
+			});
+		}
+
+		return result;
+	}
+
+	function buildLocalRatingsStorageKey(client: NormalizedClient): string {
+		const clientKey = normalizeText(client.routeId || client.id || client.email).toLowerCase();
+		if (!clientKey) {
+			return "";
+		}
+		return `${LOCAL_RATINGS_PREFIX}${clientKey}`;
+	}
+
+	function loadLocalRatingsRecord(storageKey: string): Record<string, LocalRatingEntry> {
+		if (!import.meta.client || !storageKey) {
+			return {};
+		}
+
+		const rawValue = localStorage.getItem(storageKey);
+		if (!rawValue) {
+			return {};
+		}
+
+		try {
+			const parsed = JSON.parse(rawValue) as Record<string, LocalRatingEntry>;
+			return parsed && typeof parsed === "object" ? parsed : {};
+		} catch {
+			return {};
 		}
 	}
 
@@ -632,76 +758,166 @@
 		return billingDay <= today.getDate();
 	}
 
+	function dismissLowRatingPrompt(): void {
+		lowRatingPrompt.value = null;
+	}
+
 	async function onSubscriptionRated(payload: { subscriptionId: string, direction: "like" | "dislike" }) {
 		if (!data.value) {
 			return;
 		}
 
+		const previousClient = data.value;
+		const previousSubscriptions = previousClient.subscriptions;
 		const ratingDelta = payload.direction === "like" ? 5 : -5;
-		const updatedSubscriptions = data.value.subscriptions.map((subscription) => {
+		let targetAfterUpdate: RatingSyncTarget | null = null;
+
+		const updatedSubscriptions = previousSubscriptions.map((subscription) => {
 			if (subscription.id !== payload.subscriptionId && subscription.routeId !== payload.subscriptionId) {
 				return subscription;
 			}
 			const numericRating = Number(subscription.rating);
 			const baseRating = Number.isFinite(numericRating) ? numericRating : 50;
-			return {
+
+			const nextSubscription = {
 				...subscription,
 				rating: Math.max(0, Math.min(100, baseRating + ratingDelta))
 			};
+			targetAfterUpdate = {
+				id: nextSubscription.id,
+				routeId: nextSubscription.routeId,
+				ratingEntryId: nextSubscription.ratingEntryId,
+				name: nextSubscription.name,
+				rating: nextSubscription.rating
+			};
+			return nextSubscription;
 		});
 
-		data.value = {
-			...data.value,
-			subscriptions: updatedSubscriptions
-		};
-
-		const target = updatedSubscriptions.find((subscription) => {
-			return subscription.id === payload.subscriptionId || subscription.routeId === payload.subscriptionId;
-		});
-		if (!target) {
+		if (!targetAfterUpdate) {
 			return;
 		}
+		let target: RatingSyncTarget = targetAfterUpdate as RatingSyncTarget;
+
+		data.value = {
+			...previousClient,
+			subscriptions: updatedSubscriptions
+		};
+		saveLocalRatingForClient(previousClient, target);
 
 		try {
-			let ratingEntryId = target.ratingEntryId;
-			let shouldAttachClient = false;
-			if (!ratingEntryId) {
-				ratingEntryId = await findOrphanSubscriptionClientRatingEntry(target);
-				shouldAttachClient = Boolean(ratingEntryId);
-			}
-			if (!ratingEntryId) {
-				ratingEntryId = await createSubscriptionClientRatingEntry(target);
-				if (ratingEntryId && data.value) {
-					data.value = {
-						...data.value,
-						subscriptions: data.value.subscriptions.map((subscription) => {
-							if (subscription.id !== target.id && subscription.routeId !== target.routeId) {
-								return subscription;
-							}
-							return {
-								...subscription,
-								ratingEntryId
-							};
-						})
-					};
-				}
+			const persistedEntryId = await upsertSubscriptionRatingEntry(target);
+			if (persistedEntryId !== target.ratingEntryId && data.value) {
+				target = {
+					...target,
+					ratingEntryId: persistedEntryId
+				};
+				saveLocalRatingForClient(previousClient, target);
+
+				data.value = {
+					...data.value,
+					subscriptions: data.value.subscriptions.map((subscription) => {
+						if (subscription.id !== target.id && subscription.routeId !== target.routeId) {
+							return subscription;
+						}
+						return {
+							...subscription,
+							ratingEntryId: persistedEntryId
+						};
+					})
+				};
 			}
 
-			if (ratingEntryId) {
-				const clientRelationId = data.value?.id || currentClientId.value || data.value?.routeId;
-				await $fetch(`${apiBase.value}/subscription-clients/${ratingEntryId}`, {
-					method: "PUT",
-					body: {
-						data: {
-							rating: target.rating,
-							...(shouldAttachClient && clientRelationId ? { client: toRelationId(clientRelationId) } : {})
-						}
-					}
-				});
+			if (payload.direction === "dislike" && target.rating < LOW_RATING_THRESHOLD) {
+				lowRatingPrompt.value = {
+					subscriptionId: target.routeId || target.id,
+					subscriptionName: target.name || "название"
+				};
 			}
 		} catch (error) {
 			console.error("Failed to update subscription rating", error);
 		}
+	}
+
+	async function upsertSubscriptionRatingEntry(subscription: RatingSyncTarget): Promise<string> {
+		let ratingEntryId = subscription.ratingEntryId;
+		let shouldAttachClient = false;
+
+		if (!ratingEntryId) {
+			ratingEntryId = await findOrphanSubscriptionClientRatingEntry(subscription);
+			shouldAttachClient = Boolean(ratingEntryId);
+		}
+
+		if (!ratingEntryId) {
+			ratingEntryId = await createSubscriptionClientRatingEntry(subscription);
+		}
+
+		if (!ratingEntryId) {
+			throw new Error("Failed to resolve rating entry id.");
+		}
+
+		const updatePayload: { rating: number, client?: number } = {
+			rating: subscription.rating
+		};
+
+		if (shouldAttachClient) {
+			const rawClientRelationId = data.value?.id || currentClientId.value || data.value?.routeId;
+			const resolvedClientRelationId = rawClientRelationId
+				? await resolveNumericRelationId("clients", rawClientRelationId)
+				: null;
+			if (resolvedClientRelationId !== null) {
+				updatePayload.client = resolvedClientRelationId;
+			}
+		}
+
+		return await updateSubscriptionClientRatingEntry(ratingEntryId, updatePayload);
+	}
+
+	async function updateSubscriptionClientRatingEntry(
+		ratingEntryId: string,
+		payload: { rating: number, client?: number }
+	): Promise<string> {
+		const candidateIds: string[] = [];
+		candidateIds.push(ratingEntryId);
+
+		const numericEntryId = await resolveNumericRelationId("subscription-clients", ratingEntryId);
+		if (numericEntryId !== null) {
+			candidateIds.push(String(numericEntryId));
+			const documentIdByNumeric = await resolveDocumentIdByNumericId("subscription-clients", String(numericEntryId));
+			if (documentIdByNumeric) {
+				candidateIds.push(documentIdByNumeric);
+			}
+		}
+
+		const documentIdByRawId = await resolveDocumentIdByNumericId("subscription-clients", ratingEntryId);
+		if (documentIdByRawId) {
+			candidateIds.push(documentIdByRawId);
+		}
+
+		let lastError: unknown = null;
+		const triedIds = new Set<string>();
+		for (const candidateId of candidateIds) {
+			if (!candidateId || triedIds.has(candidateId)) {
+				continue;
+			}
+			triedIds.add(candidateId);
+
+			try {
+				await $fetch(`${apiBase.value}/subscription-clients/${candidateId}`, {
+					method: "PUT",
+					body: {
+						data: payload
+					}
+				});
+				return candidateId;
+			} catch (error) {
+				lastError = error;
+			}
+		}
+
+		if (lastError) {
+			throw lastError;
+		}
+		throw new Error("Failed to update subscription rating entry.");
 	}
 
 	async function findOrphanSubscriptionClientRatingEntry(subscription: { id: string, routeId: string }): Promise<string | null> {
@@ -745,8 +961,15 @@
 		routeId: string
 		rating: number
 	}): Promise<string | null> {
-		const clientRelationId = data.value?.id || currentClientId.value || data.value?.routeId;
-		if (!clientRelationId) {
+		const rawClientRelationId = data.value?.id || currentClientId.value || data.value?.routeId;
+		const rawSubscriptionRelationId = subscription.id || subscription.routeId;
+		if (!rawClientRelationId || !rawSubscriptionRelationId) {
+			return null;
+		}
+
+		const clientRelationId = await resolveNumericRelationId("clients", rawClientRelationId);
+		const subscriptionRelationId = await resolveNumericRelationId("subscriptions", rawSubscriptionRelationId);
+		if (clientRelationId === null || subscriptionRelationId === null) {
 			return null;
 		}
 
@@ -755,14 +978,63 @@
 			body: {
 				data: {
 					rating: subscription.rating,
-					client: toRelationId(clientRelationId),
-					subscription: toRelationId(subscription.id || subscription.routeId),
+					client: clientRelationId,
+					subscription: subscriptionRelationId,
 					publishedAt: new Date().toISOString()
 				}
 			}
 		});
 
 		return extractCreatedEntityRelationId(response);
+	}
+
+	async function resolveNumericRelationId(
+		collection: "clients" | "subscriptions" | "subscription-clients",
+		relationId: string
+	): Promise<number | null> {
+		if (!relationId) {
+			return null;
+		}
+		if (NUMERIC_ID_RE.test(relationId)) {
+			return Number(relationId);
+		}
+
+		try {
+			const response = await $fetch<unknown>(`${apiBase.value}/${collection}`, {
+				query: {
+					"fields[0]": "id",
+					"filters[documentId][$eq]": relationId,
+					"pagination[page]": "1",
+					"pagination[pageSize]": "1"
+				}
+			});
+			return extractFirstEntityNumericId(response);
+		} catch {
+			return null;
+		}
+	}
+
+	async function resolveDocumentIdByNumericId(
+		collection: "clients" | "subscriptions" | "subscription-clients",
+		numericRelationId: string
+	): Promise<string | null> {
+		if (!numericRelationId || !NUMERIC_ID_RE.test(numericRelationId)) {
+			return null;
+		}
+
+		try {
+			const response = await $fetch<unknown>(`${apiBase.value}/${collection}`, {
+				query: {
+					"fields[0]": "documentId",
+					"filters[id][$eq]": numericRelationId,
+					"pagination[page]": "1",
+					"pagination[pageSize]": "1"
+				}
+			});
+			return extractFirstEntityDocumentId(response);
+		} catch {
+			return null;
+		}
 	}
 
 	function extractCreatedEntityRelationId(input: unknown): string | null {
@@ -795,6 +1067,37 @@
 		return normalizeId(entity.documentId) || normalizeId(entity.id);
 	}
 
+	function extractFirstEntityNumericId(input: unknown): number | null {
+		if (!input || typeof input !== "object") {
+			return null;
+		}
+
+		const source = input as Record<string, unknown>;
+		const list = Array.isArray(source.data) ? source.data : [];
+		if (!list.length) {
+			return null;
+		}
+
+		const entity = unwrapEntity(list[0]) as Record<string, unknown>;
+		const numericId = Number(entity.id);
+		return Number.isFinite(numericId) ? numericId : null;
+	}
+
+	function extractFirstEntityDocumentId(input: unknown): string | null {
+		if (!input || typeof input !== "object") {
+			return null;
+		}
+
+		const source = input as Record<string, unknown>;
+		const list = Array.isArray(source.data) ? source.data : [];
+		if (!list.length) {
+			return null;
+		}
+
+		const entity = unwrapEntity(list[0]) as Record<string, unknown>;
+		return normalizeId(entity.documentId);
+	}
+
 	function normalizeId(value: unknown): string | null {
 		if (value === null || value === undefined) {
 			return null;
@@ -802,10 +1105,4 @@
 		return String(value);
 	}
 
-	function toRelationId(value: string): number | string {
-		if (NUMERIC_ID_RE.test(value)) {
-			return Number(value);
-		}
-		return value;
-	}
 </script>

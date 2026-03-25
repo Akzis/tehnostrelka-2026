@@ -1,5 +1,5 @@
 <template>
-	<main class="min-h-screen overflow-hidden bg-[#ececec] text-black">
+	<main class="relative min-h-screen w-full overflow-x-clip bg-[#ececec] text-black">
 		<div class="pointer-events-none absolute inset-0">
 			<div class="absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#ffffff] opacity-70 blur-[80px]" />
 			<div class="absolute right-[-90px] top-24 h-80 w-80 rounded-full bg-[#bfc4ff] opacity-35 blur-[95px]" />
@@ -24,7 +24,7 @@
 					{{ connectedStatusText }}
 				</p>
 
-				<h1 class="mt-2 text-[52px] leading-[0.9] tracking-[-0.03em] font-light">
+				<h1 class="mt-2 max-w-full break-words text-[44px] leading-[0.9] tracking-[-0.03em] font-light sm:text-[52px]">
 					{{ subscription.name }}
 				</h1>
 				<p class="mt-2 text-[20px] leading-none text-black/85">
